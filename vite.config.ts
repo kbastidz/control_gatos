@@ -4,8 +4,10 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({command}) => {
   return {
+    // GitHub Pages sirve el sitio en /control_gatos/, no en la raíz del dominio.
+    base: command === 'build' ? '/control_gatos/' : '/',
     plugins: [
       react(),
       tailwindcss(),
