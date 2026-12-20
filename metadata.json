@@ -1,0 +1,6 @@
+{
+  "name": "Control de Gastos Semanales",
+  "description": "Sistema web de control de gastos semanales con diseño estilo Banco Pichincha, gráficos por categoría, resúmenes mensuales/anuales y exportación JSON.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

@@ -1,0 +1,186 @@
+{
+  "entities": {
+    "ExpenseItem": {
+      "title": "Expense Item",
+      "description": "Single detailed expense entry within a weekly category array.",
+      "type": "object",
+      "properties": {
+        "valor": {
+          "type": "number",
+          "description": "Amount in USD (>= 0, max 1000000)."
+        },
+        "detalle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Description of the expense item."
+        }
+      },
+      "required": ["valor", "detalle"]
+    },
+    "GatosVarios": {
+      "title": "Gatos Varios",
+      "description": "Grouped variable weekly expense lists matching the legacy JSON schema.",
+      "type": "object",
+      "properties": {
+        "GatosAdicionales": {
+          "type": "array",
+          "description": "Additional variable expenses (bounded to 50 entries)."
+        },
+        "Carro": {
+          "type": "array",
+          "description": "Car and transport expenses (bounded to 50 entries)."
+        },
+        "TarjetaCredito": {
+          "type": "array",
+          "description": "Credit card expenses (bounded to 50 entries)."
+        }
+      },
+      "required": ["GatosAdicionales", "Carro", "TarjetaCredito"]
+    },
+    "WeeklyExpense": {
+      "title": "Weekly Expense Record",
+      "description": "One week (1 to 4) of household expenses for a specific year and month.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number",
+          "description": "Numeric record identifier (>= 1)."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "Año": {
+          "type": "number",
+          "description": "Year between 2000 and 2100."
+        },
+        "Mes": {
+          "type": "number",
+          "description": "Month between 1 and 12."
+        },
+        "Semana": {
+          "type": "number",
+          "description": "Week number between 1 and 4."
+        },
+        "valorMercado": {
+          "type": "number",
+          "description": "Weekly market spend in USD (>= 0)."
+        },
+        "valorTuti": {
+          "type": "number",
+          "description": "Weekly Tuti store spend in USD (>= 0)."
+        },
+        "GatosVarios": {
+          "type": "object",
+          "$ref": "#/entities/GatosVarios",
+          "description": "Nested variable expense lists."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "Año",
+        "Mes",
+        "Semana",
+        "valorMercado",
+        "valorTuti",
+        "GatosVarios",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BudgetCategories": {
+      "title": "Budget Categories",
+      "description": "Per-category monthly spending limits in USD.",
+      "type": "object",
+      "properties": {
+        "mercado": { "type": "number", "description": "Mercado budget (>= 0)." },
+        "tuti": { "type": "number", "description": "Tuti budget (>= 0)." },
+        "carro": { "type": "number", "description": "Carro budget (>= 0)." },
+        "gastosAdicionales": { "type": "number", "description": "Additional expenses budget (>= 0)." },
+        "tarjetaCredito": { "type": "number", "description": "Credit card budget (>= 0)." }
+      },
+      "required": [
+        "mercado",
+        "tuti",
+        "carro",
+        "gastosAdicionales",
+        "tarjetaCredito"
+      ]
+    },
+    "MonthlyBudget": {
+      "title": "Monthly Budget",
+      "description": "Monthly total and per-category budget target for a specific year and month.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "Año": {
+          "type": "number",
+          "description": "Year between 2000 and 2100."
+        },
+        "Mes": {
+          "type": "number",
+          "description": "Month between 1 and 12."
+        },
+        "presupuestoTotal": {
+          "type": "number",
+          "description": "Total monthly budget in USD (>= 0)."
+        },
+        "presupuestoPorCategoria": {
+          "type": "object",
+          "$ref": "#/entities/BudgetCategories",
+          "description": "Category budget breakdown."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when budget was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when budget was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "Año",
+        "Mes",
+        "presupuestoTotal",
+        "presupuestoPorCategoria",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/weeklyExpenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/WeeklyExpense" },
+      "description": "Private weekly expense records belonging exclusively to the authorized owner."
+    },
+    "/users/{userId}/monthlyBudgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/MonthlyBudget" },
+      "description": "Private monthly budget configurations belonging exclusively to the authorized owner."
+    }
+  }
+}

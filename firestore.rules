@@ -1,0 +1,207 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global hardened helper primitives
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthorizedOwner(userId) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'kevinbastidas784@gmail.com'
+        && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isMoney(val) {
+      return (val is int || val is float) && val >= 0 && val <= 1000000;
+    }
+
+    function isValidExpenseItem(item) {
+      return item is map
+        && item.keys().hasAll(['valor', 'detalle'])
+        && item.keys().hasOnly(['valor', 'detalle'])
+        && isMoney(item.valor)
+        && item.detalle is string
+        && item.detalle.size() >= 1
+        && item.detalle.size() <= 120;
+    }
+
+    function isValidExpenseList(listData) {
+      return listData is list
+        && listData.size() <= 50
+        && (listData.size() == 0 || isValidExpenseItem(listData[0]));
+    }
+
+    function isValidGatosVarios(gv) {
+      return gv is map
+        && gv.keys().hasAll(['GatosAdicionales', 'Carro', 'TarjetaCredito'])
+        && gv.keys().hasOnly(['GatosAdicionales', 'Carro', 'TarjetaCredito'])
+        && isValidExpenseList(gv.GatosAdicionales)
+        && isValidExpenseList(gv.Carro)
+        && isValidExpenseList(gv.TarjetaCredito);
+    }
+
+    function isValidWeeklyExpense(data, userId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'Año', 'Mes', 'Semana',
+          'valorMercado', 'valorTuti', 'GatosVarios',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'Año', 'Mes', 'Semana',
+          'valorMercado', 'valorTuti', 'GatosVarios',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is int && data.id >= 1 && data.id <= 999999999
+        && data.ownerId is string
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data['Año'] is int && data['Año'] >= 2000 && data['Año'] <= 2100
+        && data.Mes is int && data.Mes >= 1 && data.Mes <= 12
+        && data.Semana is int && data.Semana >= 1 && data.Semana <= 4
+        && isMoney(data.valorMercado)
+        && isMoney(data.valorTuti)
+        && isValidGatosVarios(data.GatosVarios)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBudgetCategories(cats) {
+      return cats is map
+        && cats.keys().hasAll(['mercado', 'tuti', 'carro', 'gastosAdicionales', 'tarjetaCredito'])
+        && cats.keys().hasOnly(['mercado', 'tuti', 'carro', 'gastosAdicionales', 'tarjetaCredito'])
+        && isMoney(cats.mercado)
+        && isMoney(cats.tuti)
+        && isMoney(cats.carro)
+        && isMoney(cats.gastosAdicionales)
+        && isMoney(cats.tarjetaCredito);
+    }
+
+    function isValidMonthlyBudget(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'Año', 'Mes', 'presupuestoTotal',
+          'presupuestoPorCategoria', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'Año', 'Mes', 'presupuestoTotal',
+          'presupuestoPorCategoria', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data['Año'] is int && data['Año'] >= 2000 && data['Año'] <= 2100
+        && data.Mes is int && data.Mes >= 1 && data.Mes <= 12
+        && isMoney(data.presupuestoTotal)
+        && isValidBudgetCategories(data.presupuestoPorCategoria)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: /users/{userId}/weeklyExpenses/{expenseId}
+    // ------------------------------------------------------------------
+    match /users/{userId}/weeklyExpenses/{expenseId} {
+      allow get: if isAuthorizedOwner(userId)
+        && isValidId(userId)
+        && isValidId(expenseId);
+
+      allow list: if isAuthorizedOwner(userId)
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isAuthorizedOwner(userId)
+        && isValidId(userId)
+        && isValidId(expenseId)
+        && isValidWeeklyExpense(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedOwner(userId)
+        && isValidId(userId)
+        && isValidId(expenseId)
+        && isValidWeeklyExpense(incoming(), userId)
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'valorMercado', 'valorTuti', 'GatosVarios', 'updatedAt'
+          ])
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().id == existing().id
+          && incoming()['Año'] == existing()['Año']
+          && incoming().Mes == existing().Mes
+          && incoming().Semana == existing().Semana
+          && incoming().updatedAt == request.time
+        );
+
+      allow delete: if isAuthorizedOwner(userId)
+        && isValidId(userId)
+        && isValidId(expenseId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: /users/{userId}/monthlyBudgets/{budgetId}
+    // ------------------------------------------------------------------
+    match /users/{userId}/monthlyBudgets/{budgetId} {
+      allow get: if isAuthorizedOwner(userId)
+        && isValidId(userId)
+        && isValidId(budgetId);
+
+      allow list: if isAuthorizedOwner(userId)
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isAuthorizedOwner(userId)
+        && isValidId(userId)
+        && isValidId(budgetId)
+        && isValidMonthlyBudget(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedOwner(userId)
+        && isValidId(userId)
+        && isValidId(budgetId)
+        && isValidMonthlyBudget(incoming(), userId)
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'presupuestoTotal', 'presupuestoPorCategoria', 'updatedAt'
+          ])
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming()['Año'] == existing()['Año']
+          && incoming().Mes == existing().Mes
+          && incoming().updatedAt == request.time
+        );
+
+      allow delete: if isAuthorizedOwner(userId)
+        && isValidId(userId)
+        && isValidId(budgetId);
+    }
+  }
+}
